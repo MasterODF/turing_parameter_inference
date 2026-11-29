@@ -1,0 +1,13 @@
+# Datos y modelos
+*.npz
+*.keras
+results/
+
+
+*.out
+*.err
+*.bak
+
+# Python
+__pycache__/
+*.pyc

@@ -1,0 +1,7 @@
+length=128
+npz_training_name=homog_field_simulations_train
+npz_validation_name=homog_field_simulations_validation
+npz_test_name=homog_field_simulations_test
+num_epochs=100
+global_seed=31415
+saved_model_name=None
