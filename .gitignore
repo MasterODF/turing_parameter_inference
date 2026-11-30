@@ -11,3 +11,14 @@ results/
 # Python
 __pycache__/
 *.pyc
+
+# LaTeX
+*.aux
+*.log
+*.bbl
+*.blg
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+paper/main.pdf

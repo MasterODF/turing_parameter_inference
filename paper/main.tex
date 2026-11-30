@@ -1,0 +1,134 @@
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{hyperref}
+\graphicspath{{figures/}}
+
+\title{Amortized Simulation-Based Inference of Turing Pattern
+Parameters from the Final State}
+\author{Óscar Delgado Fort\\ Javier Buceta Fernández}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+Utilizamos BayesFlow para realizar inferencia bayesiana amortizada sobre un modelo de reacción-difusión
+de dos especies que genera patrones de Turing. El objetivo es recuperar los parámetros a y Dv a partir
+únicamente del estado final de una de las especies, u. Para ello, una red convolucional resume el patrón
+y un modelo de flow matching aproxima la distribución posterior. Estudiamos casos de complejidad creciente: 
+(i) parámetros homogéneos, observando el patrón completo o ventanas de w$\times$w; (ii) parámetros que varían
+según campos gaussianos suaves; y (iii) parámetros constantes a trozos sobre una partición aleatoria del 
+dominio en celdas (quadtree). En este último caso, inferimos la posterior de cada bloque de 16×16 a partir de un recorte de 64×64 centrado en él y
+reconstruimos la partición agrupando los bloques indistinguibles. Adicionalmente, predecimos la relación
+entre los parámetros que da lugar al crecimiento de las inestabilidades.
+    
+\end{abstract}
+
+\section{Introduction}
+
+Patterns are ubiquitous in nature, from living beings to cosmological
+structures. Their formation can be easily described, at least phenomenologically,
+by considering the time and space evolution of scalar fields according
+to a set of usually coupled partial differential equations which obviously
+will depend on scalar parameters.
+
+Given a pattern, being able to recover the underlying parameters is a difficult
+task. Our work is structured as trying to infer the underlying distribution of $a$ and $D_v$
+by considering only the stationary simulated pattern. The scenarios considered are:
+
+\begin{itemize}
+    \item Homogeneous $a$ and $D_v$, access to full pattern.
+    \item Homogeneous $a$ and $D_v$, access to partial windows of size $w \times w$.
+    \item Inhomogeneous $a$ and $D_v$ following smooth, gaussian fields.
+    \item Inhomogeneous $a$ and $D_v$ with different values in boxes of different size, randomly obtained from a quadtree.
+\end{itemize}
+
+The studied model is defined by the following PDEs:
+
+\begin{align}
+    \frac{\partial u}{\partial t} &= a (u + v -4) - \frac{(u -2)^3}{2} + \Delta u, \\ 
+    \frac{\partial v}{\partial t} &=  6 -(2u + v ) +  \nabla \cdot (D_v \vec{\nabla} v ).
+\end{align}
+
+The initial conditions are small, random deviations of the equilibrium state $u = v = 2$.
+Perturbations propagate as long as the following conditions are satisfied:
+\begin{align}
+    0 < a < 1, \qquad D_v > \frac{3 + 2 \sqrt{2}}{a}.
+\end{align}
+Hence, except for the scenario where we want the nn to learn this very same condition, it describes
+our prior distribution. 
+
+\section{Methods}
+\subsection{Simulations}
+In order to evolve the simulations we considered a forward-time centered space scheme with Euler step.
+In the cases of inhomogeneous diffusion coefficient the von Neumann stability condition, $\Delta t \le \frac{\Delta x^2}{4D_v}$,
+was respected for the maximum $D_v$ available. Similarly, in those cases, the 5-point laplacian was substituted
+by calculating $\nabla \cdot (D_v \vec{\nabla} v)$ with a conservative stencil [CITA DE LEVEQUE y del otro que yo me se]
+where, following [cita del otro ese q yo me se bro confia], we considered the harmonic average between the values
+at the neighbouring points.
+
+For the quadtree case the simulation grid is randomly covered in boxes of varying sizes. Each pattern comes from
+a randomly selected division of the space, along with random values for $a$ and $D_v$ which vary from box to box.
+
+We implement periodic boundary conditions for $u$ and $v$, but not for $a$ and $D_v$ when they are smooth fields. 
+
+
+\subsection{Neural posterior estimation}
+The general workflow is simple. First, we generate 1000 simulations for training, 100 for validation and 100 for test. Each
+have their own seeds so they are completely different. Then, we use BayesFlow 2 to splice two neural networks. Firstly, a convolutional
+network summarizes the input data (the stationary pattern) into an array of summary variables. This array is then passed to
+the second nn, flow matching, which learns the relation between the summary variables and the parameters to be inferred.
+
+\subsubsection{Homogeneous fields, full pattern}
+Here the input data is the full stationary pattern. The NN ends up learning the posterior relation between the pattern (or rather, its characteristics)
+and the values of $a$ and $D_v$ which generate said pattern. We use data augmentation by considering rotations, rolls and reflections of the patterns
+randomly. Data is generated by uniformly sampling $a \in [0.1, 1.0]$ and $D_v \in [\frac{3 + 2 \sqrt{2}}{a}, 70.0]$ and evolving.
+
+
+\subsubsection{Homogeneous fields, windows}
+Here the input data are windows of size $w \times w$. It is akin to letting the NN learn ``through a peephole'': not from the full pattern but from 
+partial visions of it. Data augmentation here is reduced to rotations and reflections given that rolls no longer respect the
+symmetry of the problem. Data generated same as before.
+
+\subsubsection{Inhomogeneous, smooth fields}
+Here the input data is the full stationary pattern. No data augmentation available. Data is generated by uniformly sampling possible fields
+for
+\begin{align}
+    a(x,y) = a_0 e^{-\left( (x-x_0, y- y_0) \hat{P_a} (x-x_0, y-y_0) \right)},
+\end{align}
+and similarly for $D_v$. Here, the parameters to be recovered are, of course, $a_0, D_{v0}, x_{0a}, y_{0a}, x_{0Dv}, y_{0Dv}, \hat{P_a}, \hat{P}_{D_v}$. We cover each grid with a 
+different distribution of $a, D_v$ and evolve the system.
+
+\subsubsection{Inhomogeneous, quadtree}
+This is, by far, the most interesting case. We divide the grid in a random number of boxes of varying size by following a quadtree. It has a minimum of
+4 boxes and a maximum of 64. Each box then receives its own values of $a$ and $D_v$. Finally, the pattern is evolved.
+Each $16 \times 16$ block is inferred from a $64 \times 64$ window centered on it ($16 + 2 \cdot 24$ pixels of periodic context).
+Blocks are then merged hierarchically following the quadtree: two regions are indistinguishable if the central credible intervals
+of $\Delta a$ and $\Delta D_v$ both contain 0, and a merged region is represented by the pooled samples of its blocks.
+The credible level is tuned on validation by maximizing the adjusted Rand index (ARI), and the median is used as point estimate.
+
+
+
+\section{Results}
+    \subsection{Homogeneous field parameter estimation}
+
+        \subsubsection{Full window}
+
+        \subsubsection{Partial window}
+
+        \subsubsection{Pattern existence}
+
+    \subsection{Inhomogeneous parameter estimation}
+        \subsubsection{Smooth fields}
+
+
+        \subsubsection{Box reconstruction}
+
+\section{Discussion}
+
+\bibliographystyle{unsrt}
+\bibliography{refs}
+
+\end{document}
