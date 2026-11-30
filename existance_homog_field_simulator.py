@@ -55,9 +55,6 @@ def simulate(length, a, dv, max_time, local_seed):
         v_new = v_old + delta_time*( 6 - (2 * u_old + v_old) + dv * lap_v)
 
         u_old, v_old = u_new, v_new
-
-    # sigma_u(T): ~1e-13 (numerical floor) if the homogeneous state is recovered,
-    # O(0.1-1) if a pattern has formed
     return np.std(u_old)
 
 
@@ -116,6 +113,5 @@ sigma_T = run_simulations(LENGTH, array_a, array_dv, T_MAX, array_local_seeds)
 # ------------------------------
 # Save data
 # ------------------------------
-# sigma_T: shape (NUM_SIMULS,), standard deviation of u at t = T_MAX
 np.savez(NPZ_SAVE_NAME, a=array_a, dv=array_dv, sigma_T=sigma_T)
 print(f"Saved {NPZ_SAVE_NAME}", flush=True)
