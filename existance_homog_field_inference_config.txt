@@ -3,6 +3,6 @@ npz_validation_name=existance_homog_field_simulations_validation
 npz_test_name=existance_homog_field_simulations_test
 num_epochs=1000
 global_seed=31415
-saved_model_name=existance_homog_field_inference_model
+saved_model_name=None
 sigma_pattern=1e-3
 sigma_homog=1e-10

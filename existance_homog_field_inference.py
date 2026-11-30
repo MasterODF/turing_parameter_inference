@@ -21,11 +21,11 @@ def read_parameters():
 
 
 def load_npz(name):
-    # a, dv -> (N, 1);  sigma_u -> (N, NUM_SNAPS)
+    # a, dv, sigma_T -> (N, 1). sigma_T is floored so that log(sigma_T) stays finite
     with np.load(name + '.npz') as data:
         return {'a':       data['a'][:, None],
                 'dv':      data['dv'][:, None],
-                'sigma_u': np.maximum(data['sigma_u'], 1e-30)}
+                'sigma_T': np.maximum(data['sigma_T'], 1e-30)[:, None]}
 
 
 # ------------------------------
@@ -42,7 +42,6 @@ SIGMA_PATTERN  = float(p['sigma_pattern'])   # sigma_u(T) above this: saturated 
 SIGMA_HOMOG    = float(p['sigma_homog'])     # sigma_u(T) below this: back to the homogeneous state (numerical floor)
 rng = np.random.default_rng(GLOBAL_SEED)
 
-NUM_PLOT = 20
 NUM_GRID = 10_000
 NUM_SAMPLES_GRID = 100
 A_MIN, A_MAX = 0.1, 1.0
@@ -97,9 +96,9 @@ def plot_phase_diagram(a, dv, classes, title, fname, ms):
     plt.close(fig)
 
 def evaluate(name, data, post):
-    # Final-state classification of the simulations of one set: network vs truth
-    true_c = classify(data['sigma_u'][:, -1])
-    pred_c = predicted_class(post[..., -1])
+    # Final-state classification of the simulations of one set: network vs truth. post: (N, num_samples)
+    true_c = classify(data['sigma_T'][:, 0])
+    pred_c = predicted_class(post)
     print(f'\n[{name}] final-state classification of {len(true_c)} simulations: '
           f'accuracy = {np.mean(true_c == pred_c):.3f}')
     print('  true \\ predicted ' + ''.join(f'{CLASS_NAMES[k]:>16}' for k in CLASSES))
@@ -111,8 +110,13 @@ def evaluate(name, data, post):
     for i in wrong:
         a_i, dv_i = data['a'][i, 0], data['dv'][i, 0]
         print(f'    a={a_i:.3f}  dv={dv_i:5.1f}  dv-threshold={dv_i - turing_threshold(a_i):+6.1f}  '
-              f'sigma(T): true={data["sigma_u"][i, -1]:.1e}  predicted median={np.median(post[i, :, -1]):.1e}  '
+              f'sigma(T): true={data["sigma_T"][i, 0]:.1e}  predicted median={np.median(post[i]):.1e}  '
               f'true={CLASS_NAMES[true_c[i]]}  predicted={CLASS_NAMES[pred_c[i]]}')
+
+def sample_sigma_T(a, dv, num_samples, batch_size):
+    # Posterior samples of sigma_u(T) given (a, dv) -> (N, num_samples)
+    s = workflow.sample(conditions={'a': a, 'dv': dv}, num_samples=num_samples, batch_size=batch_size)
+    return np.asarray(s['sigma_T']).reshape(len(a), -1)
 
 
 
@@ -124,8 +128,8 @@ def evaluate(name, data, post):
 adapter = (
     bf.adapters.Adapter()
     .convert_dtype("float64", "float32")
-    .log("sigma_u")
-    .concatenate(["sigma_u"], into="inference_variables")
+    .log("sigma_T")
+    .concatenate(["sigma_T"], into="inference_variables")
     .concatenate(["a", "dv"], into="inference_conditions")
     )
 
@@ -158,9 +162,6 @@ workflow = bf.BasicWorkflow(
 train_data = load_npz(NPZ_TRAINING)
 valid_data = load_npz(NPZ_VALIDATION)
 test_data  = load_npz(NPZ_TEST)
-
-NUM_SNAPS = test_data['sigma_u'].shape[1]
-t_norm = np.linspace(0, 1, NUM_SNAPS)   # t / T_max
 
 
 
@@ -198,7 +199,7 @@ else:
 all_data = [train_data, valid_data, test_data]
 a_all       = np.concatenate([d['a'][:, 0] for d in all_data])
 dv_all      = np.concatenate([d['dv'][:, 0] for d in all_data])
-sigma_T_all = np.concatenate([d['sigma_u'][:, -1] for d in all_data])
+sigma_T_all = np.concatenate([d['sigma_T'][:, 0] for d in all_data])
 
 fig, ax = plt.subplots(figsize=(6.5, 4.2), dpi=150)
 ax.hist(np.log10(sigma_T_all), bins=60, color="C0")
@@ -224,74 +225,63 @@ plot_phase_diagram(a_all, dv_all, classes_all,
 
 
 # ---------------------
-# Diagnostics of the sigma_u(t) emulator
+# Diagnostics of the sigma_u(T) emulator
 # ---------------------
 
-# Posterior samples of sigma_u(t) given (a, dv). Sampled once, in batches (memory),
-# and reused for all diagnostics.
+# Posterior samples of sigma_u(T) given (a, dv), sampled once and reused for all diagnostics
 samples = workflow.sample(conditions={'a': test_data['a'], 'dv': test_data['dv']},
                           num_samples=1000, batch_size=32)
 
-variable_names = [rf"$\sigma_u(t_{{{k}}})$" for k in range(NUM_SNAPS)]
-
 figures = workflow.plot_default_diagnostics(test_data=test_data, samples=samples,
-                                            variable_names=variable_names)
+                                            variable_names=[r"$\sigma_u(T)$"])
 for name, fig in figures.items():
     fig.savefig(f'existance_homog_field_inference_{name}.png', dpi=150)
 
 metrics = workflow.compute_default_diagnostics(test_data=test_data, samples=samples,
-                                               variable_names=variable_names)
+                                               variable_names=[r"$\sigma_u(T)$"])
 print(metrics)
 
-post = np.asarray(samples['sigma_u'])          # (N_test, num_samples, NUM_SNAPS)
-true = test_data['sigma_u']                    # (N_test, NUM_SNAPS)
+post = np.asarray(samples['sigma_T']).reshape(len(test_data['a']), -1)   # (N_test, num_samples)
+true = test_data['sigma_T'][:, 0]                                         # (N_test,)
 
-# Reduced chi2 per time point (in log sigma, where the flow works)
+# Reduced chi2 in log sigma, where the flow works
 log_post = np.log(post)
-chi2 = np.mean(((np.median(log_post, axis=1) - np.log(true)) / log_post.std(axis=1))**2, axis=0)
-for k in range(NUM_SNAPS):
-    print(f't/T = {t_norm[k]:.1f}: reduced chi2 = {chi2[k]:.3f}')
+chi2 = np.mean(((np.median(log_post, axis=1) - np.log(true)) / log_post.std(axis=1))**2)
+print(f'log sigma_u(T): reduced chi2 = {chi2:.3f}')
 
 
 
 
 # ---------------------
-# Plot: true vs inferred sigma_u(t) for NUM_PLOT random test simulations (log scale)
+# Recovery of sigma_u(T) in log scale (the default recovery plot is in linear scale)
 # ---------------------
-idx_plot = rng.choice(len(true), size=min(NUM_PLOT, len(true)), replace=False)
-
 med  = np.median(post, axis=1)
 lo90 = np.quantile(post, 0.05, axis=1)
 hi90 = np.quantile(post, 0.95, axis=1)
+true_classes = classify(true)
 
-ncols = 5
-nrows = int(np.ceil(len(idx_plot) / ncols))
-fig, axes = plt.subplots(nrows, ncols, figsize=(3.2*ncols, 2.6*nrows), dpi=150,
-                         sharex=True, squeeze=False)
-
-for ax, i in zip(axes.flat, idx_plot):
-    ax.fill_between(t_norm, lo90[i], hi90[i], color="C0", alpha=0.25, lw=0, label="90% posterior")
-    ax.plot(t_norm, med[i], color="C0", lw=1.5, label="posterior median")
-    ax.plot(t_norm, true[i], color="k", lw=0, marker="o", ms=3, label="true")
-    ax.axhline(SIGMA_PATTERN, color="tab:green", ls=":", lw=1)
-    ax.axhline(SIGMA_HOMOG,   color="tab:red",   ls=":", lw=1)
-    ax.set_yscale("log")
-    ax.set_title(rf"$a={test_data['a'][i,0]:.2f},\ D_v={test_data['dv'][i,0]:.1f}$", fontsize=9)
-    ax.grid(alpha=0.3, lw=0.5)
-    for s in ("top", "right"):
-        ax.spines[s].set_visible(False)
-
-for ax in axes.flat[len(idx_plot):]:
-    ax.set_visible(False)
-for ax in axes[-1]:
-    ax.set_xlabel(r"$t / T_{max}$")
-for ax in axes[:, 0]:
-    ax.set_ylabel(r"$\sigma_u$")
-
-handles, labels = axes.flat[0].get_legend_handles_labels()
-fig.legend(handles, labels, loc="upper center", ncol=3, frameon=False)
-fig.tight_layout(rect=(0, 0, 1, 0.95))
-fig.savefig('existance_homog_field_inference_sigma_true_vs_inferred.png')
+fig, ax = plt.subplots(figsize=(5.5, 5), dpi=150)
+for k in CLASSES:
+    sel = true_classes == k
+    ax.errorbar(true[sel], med[sel], yerr=[med[sel] - lo90[sel], hi90[sel] - med[sel]],
+                fmt="o", ms=3, lw=0.8, alpha=0.7, color=CLASS_COLORS[k], label=f"{CLASS_NAMES[k]} ({sel.sum()})")
+lims = [min(true.min(), lo90.min()) / 3, max(true.max(), hi90.max()) * 3]
+ax.plot(lims, lims, "k--", lw=1)
+for thr, col in ((SIGMA_PATTERN, "tab:green"), (SIGMA_HOMOG, "tab:red")):
+    ax.axhline(thr, color=col, ls=":", lw=1)
+    ax.axvline(thr, color=col, ls=":", lw=1)
+ax.set_xscale("log")
+ax.set_yscale("log")
+ax.set_xlim(lims)
+ax.set_ylim(lims)
+ax.set_xlabel(r"true $\sigma_u(T)$")
+ax.set_ylabel(r"posterior median $\sigma_u(T)$ (90% interval)")
+ax.set_title(rf"Test set ({len(true)} simulations)")
+ax.legend(frameon=False, fontsize=8, loc="upper left")
+for s in ("top", "right"):
+    ax.spines[s].set_visible(False)
+fig.tight_layout()
+fig.savefig('existance_homog_field_inference_recovery_log.png')
 plt.close(fig)
 
 
@@ -300,9 +290,7 @@ plt.close(fig)
 # ---------------------
 # Final-state classification: network vs truth (validation and test)
 # ---------------------
-samples_valid = workflow.sample(conditions={'a': valid_data['a'], 'dv': valid_data['dv']},
-                                num_samples=1000, batch_size=32)
-post_valid = np.asarray(samples_valid['sigma_u'])
+post_valid = sample_sigma_T(valid_data['a'], valid_data['dv'], num_samples=1000, batch_size=32)
 
 evaluate('validation', valid_data, post_valid)
 evaluate('test', test_data, post)
@@ -317,14 +305,12 @@ evaluate('test', test_data, post)
 a_grid  = rng.uniform(A_MIN,  A_MAX,  size=(NUM_GRID, 1))
 dv_grid = rng.uniform(DV_MIN, DV_MAX, size=(NUM_GRID, 1))
 
-samples_grid = workflow.sample(conditions={'a': a_grid, 'dv': dv_grid},
-                               num_samples=NUM_SAMPLES_GRID, batch_size=256)
-post_grid = np.asarray(samples_grid['sigma_u'])            # (NUM_GRID, NUM_SAMPLES_GRID, NUM_SNAPS)
-probs_grid = class_probabilities(post_grid[..., -1])       # (NUM_GRID, 3): pattern, homogeneous, not converged
+post_grid  = sample_sigma_T(a_grid, dv_grid, num_samples=NUM_SAMPLES_GRID, batch_size=256)   # (NUM_GRID, NUM_SAMPLES_GRID)
+probs_grid = class_probabilities(post_grid)        # (NUM_GRID, 3): pattern, homogeneous, not converged
 class_grid = np.array(CLASSES)[np.argmax(probs_grid, axis=1)]
 
 np.savez('existance_homog_field_inference_grid.npz', a=a_grid[:, 0], dv=dv_grid[:, 0],
-         sigma_u_median=np.median(post_grid, axis=1),
+         sigma_T_median=np.median(post_grid, axis=1),
          p_pattern=probs_grid[:, 0], p_homogeneous=probs_grid[:, 1], p_not_converged=probs_grid[:, 2])
 
 plot_phase_diagram(a_grid[:, 0], dv_grid[:, 0], class_grid,

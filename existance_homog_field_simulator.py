@@ -12,9 +12,6 @@ print(f"Numba threads: {_n}", flush=True)
 # ------------------------------
 import numpy as np
 from numba import njit, prange
-import matplotlib
-matplotlib.use("Agg")   # no display in slurm
-import matplotlib.pyplot as plt
 
 
 
@@ -41,26 +38,16 @@ def laplacian(state):
 
 
 @njit
-def simulate(length, a, dv, max_time, local_seed, num_snaps):
+def simulate(length, a, dv, max_time, local_seed):
     np.random.seed(local_seed)
 
     delta_time = min(0.01, 0.1/dv)
     num_iters = int(max_time/delta_time)
 
-    # Iterations at which sigma_u is recorded: 0, N/10, 2N/10, ..., N  (num_snaps points)
-    snap_iters = np.empty(num_snaps, dtype=np.int64)
-    for k in range(num_snaps):
-        snap_iters[k] = int(k * num_iters / (num_snaps - 1) + 0.5)
-
-    sigma_u = np.empty(num_snaps)
-
     u_old = 2 + np.random.uniform(low = -1.0, high = 1.0, size = (length, length))
     v_old = 2 + np.random.uniform(low = -1.0, high = 1.0, size = (length, length))
 
-    sigma_u[0] = np.std(u_old)
-    next_snap = 1
-
-    for n in range(1, num_iters + 1):
+    for _ in range(num_iters):
         lap_u = laplacian(u_old)
         lap_v = laplacian(v_old)
 
@@ -69,22 +56,20 @@ def simulate(length, a, dv, max_time, local_seed, num_snaps):
 
         u_old, v_old = u_new, v_new
 
-        while next_snap < num_snaps and n == snap_iters[next_snap]:
-            sigma_u[next_snap] = np.std(u_old)
-            next_snap += 1
-
-    return sigma_u
+    # sigma_u(T): ~1e-13 (numerical floor) if the homogeneous state is recovered,
+    # O(0.1-1) if a pattern has formed
+    return np.std(u_old)
 
 
 @njit(parallel=True)
-def run_simulations(length, array_a, array_dv, max_time, seeds, num_snaps):
+def run_simulations(length, array_a, array_dv, max_time, seeds):
     num_simuls = len(array_a)
-    sigma_u = np.empty(shape = (num_simuls, num_snaps))
+    sigma_T = np.empty(num_simuls)
 
     for idx_simul in prange(num_simuls):
-        sigma_u[idx_simul] = simulate(length, array_a[idx_simul], array_dv[idx_simul], max_time,
-                                      seeds[idx_simul], num_snaps)
-    return sigma_u
+        sigma_T[idx_simul] = simulate(length, array_a[idx_simul], array_dv[idx_simul], max_time,
+                                      seeds[idx_simul])
+    return sigma_T
 
 
 
@@ -103,16 +88,6 @@ NUM_SIMULS    = int(p['num_simuls'])
 NPZ_SAVE_NAME = p['npz_save_name']
 GLOBAL_SEED   = int(p['global_seed'])
 
-NUM_SNAPS = 11   # t = 0, T/10, 2T/10, ..., T
-NUM_PLOT  = 20   # curves in the sigma vs t plot
-
-
-
-
-
-
-
-
 
 
 
@@ -129,17 +104,11 @@ array_local_seeds = global_rng.integers(low = 1, high = 10_000_000, size = NUM_S
 
 
 
-
-
-
 # ------------------------------
 # Parallel simulations
 # ------------------------------
 
-sigma_u = run_simulations(LENGTH, array_a, array_dv, T_MAX, array_local_seeds, NUM_SNAPS)
-
-
-
+sigma_T = run_simulations(LENGTH, array_a, array_dv, T_MAX, array_local_seeds)
 
 
 
@@ -147,40 +116,6 @@ sigma_u = run_simulations(LENGTH, array_a, array_dv, T_MAX, array_local_seeds, N
 # ------------------------------
 # Save data
 # ------------------------------
-# sigma_u: shape (NUM_SIMULS, NUM_SNAPS), at t = linspace(0, T_MAX, NUM_SNAPS)
-np.savez(NPZ_SAVE_NAME, a=array_a, dv=array_dv, sigma_u=sigma_u)
-
-
-
-
-
-
-
-# ------------------------------
-# Plot sigma_u vs t for NUM_PLOT random simulations (coloured by a)
-# ------------------------------
-times = np.linspace(0, T_MAX, NUM_SNAPS)
-idx_plot = global_rng.choice(NUM_SIMULS, size = min(NUM_PLOT, NUM_SIMULS), replace = False)
-
-cmap = plt.get_cmap("viridis")
-norm = plt.Normalize(vmin = A_MIN, vmax = A_MAX)
-
-fig, ax = plt.subplots(figsize = (7, 4.5), dpi = 150)
-for i in idx_plot:
-    ax.plot(times, sigma_u[i], color = cmap(norm(array_a[i])), lw = 1.5,
-            marker = "o", ms = 3, alpha = 0.9)
-
-sm = plt.cm.ScalarMappable(cmap = cmap, norm = norm)
-fig.colorbar(sm, ax = ax, label = r"$a$")
-
-ax.set_xlabel(r"$t$")
-ax.set_ylabel(r"$\sigma_u$")
-ax.set_title(rf"$\sigma_u(t)$ for {len(idx_plot)} random simulations")
-ax.grid(alpha = 0.3, lw = 0.5)
-for s in ("top", "right"):
-    ax.spines[s].set_visible(False)
-fig.tight_layout()
-
-plot_name = os.path.splitext(NPZ_SAVE_NAME)[0] + "_sigma_vs_t.png"
-fig.savefig(plot_name)
-print(f"Saved {NPZ_SAVE_NAME} and {plot_name}", flush=True)
+# sigma_T: shape (NUM_SIMULS,), standard deviation of u at t = T_MAX
+np.savez(NPZ_SAVE_NAME, a=array_a, dv=array_dv, sigma_T=sigma_T)
+print(f"Saved {NPZ_SAVE_NAME}", flush=True)
