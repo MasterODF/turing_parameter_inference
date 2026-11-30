@@ -74,7 +74,7 @@ adapter = (
 # Networks
 # ---------------------
 
-convolutional_network = bf.networks.summary.ConvolutionalNetwork()
+convolutional_network = bf.networks.summary.ConvolutionalNetwork(downsample_stage=WINDOW_SIZE > 4)   # tiny windows cannot be halved
 flow_matching = bf.networks.FlowMatching()
 
 
@@ -133,7 +133,7 @@ if MODEL_NAME == 'None':
     history = workflow.fit_offline(
         data={'u_end': u_end_train, 'a': a_train, 'dv': dv_train},
         epochs=NUM_EPOCHS,
-        batch_size=64,
+        batch_size=max(64, len(u_end_train) // 1000),   # about 1000 steps per epoch for small windows
         validation_data={'u_end': u_end_valid, 'a': a_valid, 'dv': dv_valid},
         augmentations = {"u_end": augment}
         )
@@ -155,17 +155,29 @@ else:
 # Diagnostics
 # ---------------------
 
+# Diagnostics on at most 6400 test windows (random subset), so small windows do not take hours
+N_DIAG = min(len(u_end_test), 6400)
+idx_diag = np.random.default_rng(GLOBAL_SEED).choice(len(u_end_test), N_DIAG, replace=False)
+u_end_test, a_test, dv_test = u_end_test[idx_diag], a_test[idx_diag], dv_test[idx_diag]
+
+def sample_in_batches(u_end, num_samples, batch_size=200):
+    # Sample a few windows at a time so the GPU memory does not blow up
+    chunks = [workflow.sample(conditions={'u_end': u_end[i:i + batch_size]}, num_samples=num_samples)
+              for i in range(0, len(u_end), batch_size)]
+    return {key: np.concatenate([np.asarray(c[key]) for c in chunks], axis=0) for key in chunks[0]}
+
+samples = sample_in_batches(u_end_test, 1000)
+
 test_data = {'u_end': u_end_test, 'a': a_test, 'dv': dv_test}
 
-figures = workflow.plot_default_diagnostics(test_data=test_data, num_samples=1000)
+figures = workflow.plot_default_diagnostics(test_data=test_data, samples=samples)
 for name, fig in figures.items():
     fig.savefig(f'homog_field_inference_windows_w{WINDOW_SIZE}_{name}.png', dpi=150)
 
-metrics = workflow.compute_default_diagnostics(test_data=test_data, num_samples=1000)
+metrics = workflow.compute_default_diagnostics(test_data=test_data, samples=samples)
 print(metrics)
 
 #chi2
-samples = workflow.sample(conditions={'u_end': u_end_test}, num_samples=1000)
 for name, true in [('a', a_test), ('dv', dv_test)]:
     post = np.asarray(samples[name]).reshape(len(true), -1)    # (N_test, num_samples)
     chi2 = np.mean(((np.median(post, axis=1) - true[:, 0]) / post.std(axis=1))**2)

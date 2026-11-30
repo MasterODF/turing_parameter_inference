@@ -19,30 +19,25 @@ def read_parameters():
     with open('cells_inference_config.txt') as f:
         return dict(line.strip().split('=') for line in f)
 
-def to_windows(u, w):
-    # (N, L, L) -> (N * (L/w)², w, w): non-overlapping tiles, ordered by simulation
-    N, L = u.shape[0], u.shape[1]
-    n = L // w
-    return u.reshape(N, n, w, n, w).transpose(0, 1, 3, 2, 4).reshape(-1, w, w)
-
-
-def to_windows_context(u, w, c):
+def to_windows_context(u, w, c=None):
     # (N, L, L) -> (N * (L/w)², w+2c, w+2c): each w×w tile plus c pixels of its
     # surroundings on every side (periodic domain). Same order as to_windows
     N, L = u.shape[0], u.shape[1]
     n = L // w
-    padded = np.pad(u, ((0, 0), (c, c), (c, c)), mode='wrap')
-    patches = np.empty((N, n, n, w + 2*c, w + 2*c), dtype=np.float32)
-    for i in range(n):
-        for j in range(n):
-            patches[:, i, j] = padded[:, i*w:i*w + w + 2*c, j*w:j*w + w + 2*c]
-    return patches.reshape(-1, w + 2*c, w + 2*c)
+    if c is None:
+        return u.reshape(N, n, w, n, w).transpose(0, 1, 3, 2, 4).reshape(-1, w, w)
+    else:
+        padded = np.pad(u, ((0, 0), (c, c), (c, c)), mode='wrap')
+        patches = np.empty((N, n, n, w + 2*c, w + 2*c), dtype=np.float32)
+        for i in range(n):
+            for j in range(n):
+                patches[:, i, j] = padded[:, i*w:i*w + w + 2*c, j*w:j*w + w + 2*c]
+        return patches.reshape(-1, w + 2*c, w + 2*c)
 
 def augment(batch):
     out = np.empty_like(batch)
     for k in range(batch.shape[0]):
-        img = batch[k]
-        img = np.rot90(img, k=rng.integers(4), axes=(0, 1))
+        img = np.rot90(batch[k], k=rng.integers(4), axes=(0, 1))
         if rng.random() < 0.5:
             img = np.flip(img, axis=0)
         out[k] = img
@@ -193,14 +188,14 @@ with np.load(NPZ_TEST +'.npz') as data:
             # Each window lies inside a single cell: its (a, dv) is the value at any of its pixels
 if MODEL_NAME == 'None':
     u_end_train = to_windows_context(u_end_train_unproc, WINDOW_SIZE, CONTEXT)[..., None]
-    a_train = to_windows(a_train_unproc, WINDOW_SIZE)[:, 0, 0, None]
-    dv_train = to_windows(dv_train_unproc, WINDOW_SIZE)[:, 0, 0, None]
+    a_train = to_windows_context(a_train_unproc, WINDOW_SIZE)[:, 0, 0, None]
+    dv_train = to_windows_context(dv_train_unproc, WINDOW_SIZE)[:, 0, 0, None]
 u_end_valid = to_windows_context(u_end_valid_unproc, WINDOW_SIZE, CONTEXT)[..., None]
-a_valid = to_windows(a_valid_unproc, WINDOW_SIZE)[:, 0, 0, None]
-dv_valid = to_windows(dv_valid_unproc, WINDOW_SIZE)[:, 0, 0, None]
+a_valid = to_windows_context(a_valid_unproc, WINDOW_SIZE)[:, 0, 0, None]
+dv_valid = to_windows_context(dv_valid_unproc, WINDOW_SIZE)[:, 0, 0, None]
 u_end_test = to_windows_context(u_end_test_unproc, WINDOW_SIZE, CONTEXT)[..., None]
-a_test = to_windows(a_test_unproc, WINDOW_SIZE)[:, 0, 0, None]
-dv_test = to_windows(dv_test_unproc, WINDOW_SIZE)[:, 0, 0, None]
+a_test = to_windows_context(a_test_unproc, WINDOW_SIZE)[:, 0, 0, None]
+dv_test = to_windows_context(dv_test_unproc, WINDOW_SIZE)[:, 0, 0, None]
 
 
 # ---------------------
