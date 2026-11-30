@@ -3,6 +3,8 @@
 \usepackage[T1]{fontenc}
 \usepackage{amsmath, amssymb}
 \usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
 \usepackage[margin=2.5cm]{geometry}
 \usepackage{hyperref}
 \graphicspath{{figures/}}
@@ -116,15 +118,123 @@ The credible level is tuned on validation by maximizing the adjusted Rand index 
 
         \subsubsection{Full window}
 
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{homog_field_inference_recovery.png}
+    \caption{textotexto}
+    \label{fig:homog_full_recovery}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lcc}
+        \toprule
+                          & $a$ & $D_v$ \\
+        \midrule
+        Reduced $\chi^2$  & -- & -- \\
+        \bottomrule
+    \end{tabular}
+    \caption{textotexto}
+    \label{tab:homog_full_chi2}
+\end{table}
+
         \subsubsection{Partial window}
 
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{homog_field_inference_windows_w64_recovery.png}
+    \caption{textotexto}
+    \label{fig:homog_windows_recovery}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lcc}
+        \toprule
+                          & $a$ & $D_v$ \\
+        \midrule
+        Reduced $\chi^2$  & -- & -- \\
+        \bottomrule
+    \end{tabular}
+    \caption{textotexto}
+    \label{tab:homog_windows_chi2}
+\end{table}
+
         \subsubsection{Pattern existence}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{homog_field_inference_z_score_contraction.png}
+    \caption{textotexto}
+    \label{fig:homog_full_zscore_contraction}
+\end{figure}
+
+        \subsubsection{Recovering stability condition}
 
     \subsection{Inhomogeneous parameter estimation}
         \subsubsection{Smooth fields}
 
-
         \subsubsection{Box reconstruction}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.49\textwidth, page=1, trim=70 45 65 10, clip]{cells_inference_w16_reconstruction.pdf}
+    \hfill
+    \includegraphics[width=0.49\textwidth, page=2, trim=70 45 65 10, clip]{cells_inference_w16_reconstruction.pdf}
+    \caption{textotexto}
+    \label{fig:boxes_reconstruction}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{cells_inference_w16_recovery.png}
+    \caption{textotexto}
+    \label{fig:boxes_recovery}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lcc}
+        \toprule
+                          & $a$ & $D_v$ \\
+        \midrule
+        Reduced $\chi^2$  & 1.157 & 1.287 \\
+        \bottomrule
+    \end{tabular}
+    \caption{textotexto}
+    \label{tab:boxes_chi2}
+\end{table}
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lcc}
+        \toprule
+                              & $a$        & $D_v$      \\
+        \midrule
+        NRMSE                 & 0.024      & 0.071      \\
+        Calibration error     & 0.020      & 0.039      \\
+        Posterior contraction & 0.9994     & 0.9951     \\
+        \bottomrule
+    \end{tabular}
+    \hspace{1.5cm}
+    \begin{tabular}{cc}
+        \toprule
+        Credible level & ARI (validation) \\
+        \midrule
+        0.5   & 0.055 \\
+        0.7   & 0.220 \\
+        0.9   & 0.675 \\
+        0.95  & 0.854 \\
+        0.99  & 0.985 \\
+        0.995 & \textbf{0.996} \\
+        0.999 & 0.996 \\
+        \midrule
+        \multicolumn{2}{c}{Test ARI (level 0.995): 0.987} \\
+        \bottomrule
+    \end{tabular}
+    \caption{textotexto}
+    \label{tab:boxes_output}
+\end{table}
 
 \section{Discussion}
 
