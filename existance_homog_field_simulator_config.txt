@@ -1,0 +1,9 @@
+length=128
+a_min=0.1
+a_max=1.0
+dv_min=10
+dv_max=70
+t_max=2000.0
+num_simuls=1000
+npz_save_name=existance_homog_field_simulations_train
+global_seed=200
