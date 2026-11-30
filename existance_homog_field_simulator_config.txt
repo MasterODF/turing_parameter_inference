@@ -6,4 +6,4 @@ dv_max=70
 t_max=2000.0
 num_simuls=1000
 npz_save_name=existance_homog_field_simulations_train
-global_seed=200
+global_seed=271828
