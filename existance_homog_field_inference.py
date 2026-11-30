@@ -25,7 +25,7 @@ def load_npz(name):
     with np.load(name + '.npz') as data:
         return {'a':       data['a'][:, None],
                 'dv':      data['dv'][:, None],
-                'sigma_u': data['sigma_u']}
+                'sigma_u': np.maximum(data['sigma_u'], 1e-30)}
 
 
 # ------------------------------
