@@ -26,21 +26,15 @@ def read_parameters():
 
 
 
-
-# Convención: x = columna j, y = fila i (lo que muestra imshow).
-# theta = ángulo del eje de sigma_1 medido desde el eje x hacia el eje y, en [0, pi/2).
-# campo(x,y) = amp * exp( -Δᵀ P Δ ),  P = R(theta) diag(1/sigma_1², 1/sigma_2²) R(theta)ᵀ
-# Parámetros devueltos: [amp, x0, y0, sigma_1, sigma_2, theta]
-def gaussian_field(rng, length, amp_min, amp_max, sigma_min, sigma_max):
+def gaussian_field(rng, length, amp_min, amp_max, sigma_min, sigma_max, x0, y0):
     amp      = rng.uniform(amp_min, amp_max)
-    x0, y0   = rng.uniform(0, length, size=2)
     s1, s2   = rng.uniform(sigma_min, sigma_max, size=2)
     theta    = rng.uniform(0, np.pi/2)
 
     y, x = np.mgrid[0:length, 0:length]
     dx, dy = x - x0, y - y0
-    d1 =  np.cos(theta)*dx + np.sin(theta)*dy     # coordenada a lo largo del eje de sigma_1
-    d2 = -np.sin(theta)*dx + np.cos(theta)*dy     # coordenada a lo largo del eje de sigma_2
+    d1 =  np.cos(theta)*dx + np.sin(theta)*dy
+    d2 = -np.sin(theta)*dx + np.cos(theta)*dy
 
     field = amp * np.exp(-(d1/s1)**2 - (d2/s2)**2)
     return field, np.array([amp, x0, y0, s1, s2, theta])
@@ -48,8 +42,9 @@ def gaussian_field(rng, length, amp_min, amp_max, sigma_min, sigma_max):
 
 def generate_fields(rng, length, a0_min, a0_max, dv0_min, dv0_max,
                     sigma_a_min, sigma_a_max, sigma_dv_min, sigma_dv_max):
-    a_field,  a_params  = gaussian_field(rng, length, a0_min,  a0_max,  sigma_a_min,  sigma_a_max)
-    dv_field, dv_params = gaussian_field(rng, length, dv0_min, dv0_max, sigma_dv_min, sigma_dv_max)
+    x0, y0 = rng.uniform(0, length, size=2)     # common center for a and dv
+    a_field,  a_params  = gaussian_field(rng, length, a0_min,  a0_max,  sigma_a_min,  sigma_a_max,  x0, y0)
+    dv_field, dv_params = gaussian_field(rng, length, dv0_min, dv0_max, sigma_dv_min, sigma_dv_max, x0, y0)
     return a_field, dv_field, a_params, dv_params
 
 
@@ -176,5 +171,5 @@ u_end, v_end = run_simulations(LENGTH, a_fields, dv_fields, T_MAX, array_local_s
 # ------------------------------
 # Save data
 # ------------------------------
-np.savez(NPZ_SAVE_NAME, u_end = u_end, a_fields = a_fields, dv_fields = dv_fields,
+np.savez(NPZ_SAVE_NAME, u_end = u_end,
          a_params = a_params, dv_params = dv_params, seeds = array_local_seeds)

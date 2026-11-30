@@ -1,0 +1,7 @@
+length=128
+npz_training_name=inhomog_field_simulations_train
+npz_validation_name=inhomog_field_simulations_validation
+npz_test_name=inhomog_field_simulations_test
+num_epochs=100
+global_seed=489179
+saved_model_name=None
