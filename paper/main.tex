@@ -16,16 +16,18 @@ Parameters from the Final State}
 \begin{document}
 \maketitle
 \begin{abstract}
-Utilizamos BayesFlow para realizar inferencia bayesiana amortizada sobre un modelo de reacción-difusión
-de dos especies que genera patrones de Turing. El objetivo es recuperar los parámetros a y Dv a partir
-únicamente del estado final de una de las especies, u. Para ello, una red convolucional resume el patrón
-y un modelo de flow matching aproxima la distribución posterior. Estudiamos casos de complejidad creciente: 
-(i) parámetros homogéneos, observando el patrón completo o ventanas de w$\times$w; (ii) parámetros que varían
-según campos gaussianos suaves; y (iii) parámetros constantes a trozos sobre una partición aleatoria del 
-dominio en celdas (quadtree). En este último caso, inferimos la posterior de cada bloque de 16×16 a partir de un recorte de 64×64 centrado en él y
-reconstruimos la partición agrupando los bloques indistinguibles. Adicionalmente, predecimos la relación
-entre los parámetros que da lugar al crecimiento de las inestabilidades.
-    
+We use amortized simulation-based inference to recover the parameters $a$ and $D_v$ of a two-species
+reaction-diffusion model that generates Turing patterns, observing only the final state of one of
+the species, $u$. With BayesFlow, a convolutional network summarizes the pattern and a flow matching
+model approximates the posterior distribution of the parameters. We study scenarios of increasing
+complexity: (i) homogeneous parameters, observing either the full pattern or $w \times w$ windows of it;
+(ii) parameters varying according to smooth Gaussian fields; and (iii) piecewise constant parameters
+over a random quadtree partition of the domain into boxes. In the last case, we infer the posterior of
+each $16 \times 16$ block from a $128 \times 128$ window centered on it and reconstruct the partition
+by hierarchically merging indistinguishable blocks, reaching an adjusted Rand index of 0.987 on
+the test set. Finally, by learning the standard deviation of the final pattern as a function of the
+parameters, we recover the region of parameter space where Turing instabilities develop, classifying
+the final state of unseen simulations with 99\% accuracy.
 \end{abstract}
 
 \section{Introduction}
@@ -43,180 +45,211 @@ by considering only the stationary simulated pattern. The scenarios considered a
 \begin{itemize}
     \item Homogeneous $a$ and $D_v$, access to full pattern.
     \item Homogeneous $a$ and $D_v$, access to partial windows of size $w \times w$.
-    \item Inhomogeneous $a$ and $D_v$ following smooth, gaussian fields.
+    \item Inhomogeneous $a$ and $D_v$ following smooth, Gaussian fields.
     \item Inhomogeneous $a$ and $D_v$ with different values in boxes of different size, randomly obtained from a quadtree.
+    \item Homogeneous $a$ and $D_v$, recovering the region of parameter space where patterns form.
 \end{itemize}
+
+\section{Methods}
+\subsection{Model}
 
 The studied model is defined by the following PDEs:
 
 \begin{align}
-    \frac{\partial u}{\partial t} &= a (u + v -4) - \frac{(u -2)^3}{2} + \Delta u, \\ 
+    \frac{\partial u}{\partial t} &= a (u + v -4) - \frac{{(u -2)}^3}{2} + \Delta u, \\
     \frac{\partial v}{\partial t} &=  6 -(2u + v ) +  \nabla \cdot (D_v \vec{\nabla} v ).
 \end{align}
 
-The initial conditions are small, random deviations of the equilibrium state $u = v = 2$.
-Perturbations propagate as long as the following conditions are satisfied:
+The initial conditions are random deviations of the equilibrium state $u = v = 2$.
+Perturbations grow as they propagate as long as the following conditions are satisfied:
 \begin{align}
     0 < a < 1, \qquad D_v > \frac{3 + 2 \sqrt{2}}{a}.
+    \label{eq:turing}
 \end{align}
-Hence, except for the scenario where we want the nn to learn this very same condition, it describes
-our prior distribution. 
+Hence, in the homogeneous and quadtree scenarios our prior is uniform over the region defined by
+equation~\eqref{eq:turing}. In the smooth fields and stability condition scenarios this condition is not imposed.
 
-\section{Methods}
 \subsection{Simulations}
-In order to evolve the simulations we considered a forward-time centered space scheme with Euler step.
-In the cases of inhomogeneous diffusion coefficient the von Neumann stability condition, $\Delta t \le \frac{\Delta x^2}{4D_v}$,
-was respected for the maximum $D_v$ available. Similarly, in those cases, the 5-point laplacian was substituted
+In order to evolve the simulations we considered an explicit forward-time centered-space (FTCS) scheme
+on a $128 \times 128$ grid with $\Delta x = 1$, up to $T = 2000$. The initial conditions are
+$u = 2 + \xi_u$, $v = 2 + \xi_v$, with $\xi_u, \xi_v$ independent and uniform in $[-1, 1]$ at every grid point.
+In all cases the von Neumann stability condition, $\Delta t \le \frac{\Delta x^2}{4D_v}$,
+was respected for the maximum $D_v$ available, taking $\Delta t = \min(0.01, 0.1/\max D_v)$.
+In the cases of inhomogeneous diffusion coefficient, the 5-point Laplacian was substituted
 by calculating $\nabla \cdot (D_v \vec{\nabla} v)$ with a conservative stencil [CITA DE LEVEQUE y del otro que yo me se]
 where, following [cita del otro ese q yo me se bro confia], we considered the harmonic average between the values
-at the neighbouring points.
+at the neighboring points.
 
-For the quadtree case the simulation grid is randomly covered in boxes of varying sizes. Each pattern comes from
-a randomly selected division of the space, along with random values for $a$ and $D_v$ which vary from box to box.
-
-We implement periodic boundary conditions for $u$ and $v$, but not for $a$ and $D_v$ when they are smooth fields. 
+We implement periodic boundary conditions for $u$ and $v$, but not for $a$ and $D_v$ when they are smooth fields.
 
 
 \subsection{Neural posterior estimation}
 The general workflow is simple. First, we generate 1000 simulations for training, 100 for validation and 100 for test. Each
-have their own seeds so they are completely different. Then, we use BayesFlow 2 to splice two neural networks. Firstly, a convolutional
+set has its own seed, so they are completely different. Then, we use BayesFlow 2 to splice two neural networks (NNs). Firstly, a convolutional
 network summarizes the input data (the stationary pattern) into an array of summary variables. This array is then passed to
-the second nn, flow matching, which learns the relation between the summary variables and the parameters to be inferred.
+the second NN, flow matching, which learns the relation between the summary variables and the parameters to be inferred.
+
+Unless stated otherwise, we use BayesFlow's default \texttt{ConvolutionalNetwork} and \texttt{FlowMatching}
+networks, trained for 100 epochs with batch size 64. Each parameter is mapped to an unbounded space with
+BayesFlow's \texttt{constrain} transform, using bounds slightly wider than its prior. Posteriors are
+approximated with 1000 samples per observation, and the median is used as point estimate.
 
 \subsubsection{Homogeneous fields, full pattern}
 Here the input data is the full stationary pattern. The NN ends up learning the posterior relation between the pattern (or rather, its characteristics)
 and the values of $a$ and $D_v$ which generate said pattern. We use data augmentation by considering rotations, rolls and reflections of the patterns
 randomly. Data is generated by uniformly sampling $a \in [0.1, 1.0]$ and $D_v \in [\frac{3 + 2 \sqrt{2}}{a}, 70.0]$ and evolving.
 
-
 \subsubsection{Homogeneous fields, windows}
-Here the input data are windows of size $w \times w$. It is akin to letting the NN learn ``through a peephole'': not from the full pattern but from 
-partial visions of it. Data augmentation here is reduced to rotations and reflections given that rolls no longer respect the
-symmetry of the problem. Data generated same as before.
+Here the input data are windows of size $w \times w$. It is akin to letting the NN learn ``through a peephole'': not from the full pattern but from
+partial visions of it. Each pattern is cut into $(128/w)^2$ non-overlapping windows, which inherit the values of $a$ and $D_v$ of
+their simulation, and we consider $w \in \{2, 4, 8, 16, 32, 64\}$. Data augmentation here is reduced to rotations and reflections given that
+a window is not periodic, so rolls no longer respect the symmetry of the problem. Data is generated as before. For small windows
+the batch size is increased to keep about 1000 steps per epoch, and the diagnostics are computed on a random subset of 6400 test windows.
 
-\subsubsection{Inhomogeneous, smooth fields}
+\subsubsection{Inhomogeneous fields, smooth}
 Here the input data is the full stationary pattern. No data augmentation available. Data is generated by uniformly sampling possible fields
 for
 \begin{align}
     a(x,y) = a_0 e^{-\left( (x-x_0, y- y_0) \hat{P_a} (x-x_0, y-y_0) \right)},
 \end{align}
-and similarly for $D_v$. Here, the parameters to be recovered are, of course, $a_0, D_{v0}, x_{0a}, y_{0a}, x_{0Dv}, y_{0Dv}, \hat{P_a}, \hat{P}_{D_v}$. We cover each grid with a 
-different distribution of $a, D_v$ and evolve the system.
+and similarly for $D_v$, with the same center $(x_0, y_0)$. Each matrix is parameterized as
+\begin{align}
+    \hat{P} = R(\theta)\, \mathrm{diag}(\sigma_1^{-2}, \sigma_2^{-2})\, R(\theta)^T,
+\end{align}
+with independent $\sigma_1, \sigma_2, \theta$ for $a$ and $D_v$.
+We sample uniformly $a_0 \in [0.1, 1.0]$, $D_{v0} \in [10, 70]$, $(x_0, y_0) \in [0, 128)^2$, $\sigma_1, \sigma_2 \in [20, 80]$ and
+$\theta \in [0, \pi/2)$. Here, the parameters to be recovered are, of course, $a_0, D_{v0}, x_0, y_0$ and $\sigma_1, \sigma_2, \theta$ of each field.
+We cover each grid with different fields $a, D_v$ and evolve the system. This time we had to generate 5000 training simulations
+because of the complexity of the parameters to be recovered.
 
-\subsubsection{Inhomogeneous, quadtree}
-This is, by far, the most interesting case. We divide the grid in a random number of boxes of varying size by following a quadtree. It has a minimum of
-4 boxes and a maximum of 64. Each box then receives its own values of $a$ and $D_v$. Finally, the pattern is evolved.
-Each $16 \times 16$ block is inferred from a $64 \times 64$ window centered on it ($16 + 2 \cdot 24$ pixels of periodic context).
+\subsubsection{Inhomogeneous fields, quadtree}
+This is, by far, the most interesting case. We divide the grid in a random number of boxes of varying size by following a quadtree:
+the $128 \times 128$ grid is always split into four $64 \times 64$ boxes, and each box of size 64 or 32 is split again into four with
+probability $1/2$, down to a minimum size of 16. It has a minimum of 4 boxes and a maximum of 64. Each box then receives its own values
+of $a$ and $D_v$, sampled as in the homogeneous case. Finally, the pattern is evolved.
+
+Every $16 \times 16$ block of the grid lies inside a single box, so it has well-defined values of $a$ and $D_v$.
+Each $16 \times 16$ block is inferred from a $128 \times 128$ window centered on it ($16 + 2 \cdot 56$ pixels of periodic context),
+with rotations and reflections as data augmentation. The summary network keeps the spatial position of its features
+(\texttt{pool\_head="flatten"}), so that it knows which part of the window is the block.
 Blocks are then merged hierarchically following the quadtree: two regions are indistinguishable if the central credible intervals
 of $\Delta a$ and $\Delta D_v$ both contain 0, and a merged region is represented by the pooled samples of its blocks.
 The credible level is tuned on validation by maximizing the adjusted Rand index (ARI), and the median is used as point estimate.
 
+\subsection{Stability condition recovery}
+The prior we have repeatedly used was sampling $a$ and $D_v$ respecting equation~\eqref{eq:turing},
+which usually is easy to obtain. However, uniformly sampling $a \in [0.1, 1.0]$ and
+$D_v \in [10.0, 70.0]$ and classifying the final state as having or not a pattern can be used
+to quantitatively recover the stability condition.
+
+Workflow: sample $(a, D_v)$, simulate, and calculate the standard deviation of the $u$ field at
+the last state, $\sigma_u(T)$. Unlike the previous scenarios, we train a NN to learn the forward relation:
+the distribution of $\sigma_u(T)$ given $(a, D_v)$. No summary network is needed, and the flow matching network
+works on $\log \sigma_u(T)$ (floored at $10^{-30}$), trained for 1000 epochs.
+The criterion to assess whether an end-state configuration has a pattern was if $\sigma_u(T) > 10^{-3}$,
+and it has no pattern if $\sigma_u(T) < 10^{-10}$; in between, the simulation has not converged at $T$.
+We generated 1200 simulations (1000 for training, 100 for validation and 100 for test),
+and then we sampled 10000 pairs of parameters and ran them through the NN. Then, for each pair,
+we sample the posterior and classify each sample according to the criterion stated earlier. The decision
+on whether those parameters yield a pattern is then chosen by majority voting.
+
+\subsection{Diagnostics}
+For each parameter $\theta$ we report the normalized root mean squared error (NRMSE) between the posterior
+and the true values, as implemented in BayesFlow, and the reduced $\chi^2$,
+\begin{align}
+    \chi^2 = \frac{1}{N} \sum_{k=1}^{N} \left( \frac{\tilde{\theta}_k - \theta_k}{s_k} \right)^2,
+\end{align}
+where $\theta_k$ is the true value of the $k$-th test simulation, $\tilde{\theta}_k$ the posterior median and $s_k$ the
+posterior standard deviation. A well calibrated posterior gives $\chi^2 \approx 1$; $\chi^2 > 1$ indicates an overconfident
+posterior and $\chi^2 < 1$ an underconfident one. The quadtree partitions are compared with the true ones with the ARI,
+which is 1 for identical partitions and close to 0 for random ones.
+
 
 
 \section{Results}
-    \subsection{Homogeneous field parameter estimation}
 
-        \subsubsection{Full window}
+\begin{table}[H]
+    \centering
+    \begin{tabular}{llcc}
+        \toprule
+        Scenario & Variable & NRMSE & Reduced $\chi^2$ \\
+        \midrule
+        Homogeneous, full pattern     & $a$   & 0.060 & 0.262 \\
+                                      & $D_v$ & 0.082 & 0.599 \\
+        \midrule
+        Homogeneous, window $w = 64$  & $a$   & 0.025 & 0.872 \\
+                                      & $D_v$ & 0.074 & 1.121 \\
+        \midrule
+        Quadtree, $16 \times 16$ blocks & $a$   & 0.024 & 1.157 \\
+                                      & $D_v$ & 0.071 & 1.287 \\
+        \midrule
+        Stability condition           & $\sigma_u(T)$ & 0.027 & 0.182$^\dagger$ \\
+        \bottomrule
+    \end{tabular}
+
+    \vspace{2pt}
+    {\footnotesize $^\dagger$ Computed on $\log \sigma_u(T)$.}
+    \caption{textotexto}\label{tab:summary}
+\end{table}
+
+    \subsection{Homogeneous fields}
+
+        \subsubsection{Full pattern}
 
 \begin{figure}[H]
     \centering
     \includegraphics[width=0.75\textwidth]{homog_field_inference_recovery.png}
-    \caption{textotexto}
-    \label{fig:homog_full_recovery}
+    \caption{textotexto}\label{fig:homog_full_recovery}
 \end{figure}
 
-\begin{table}[H]
-    \centering
-    \begin{tabular}{lcc}
-        \toprule
-                          & $a$ & $D_v$ \\
-        \midrule
-        Reduced $\chi^2$  & -- & -- \\
-        \bottomrule
-    \end{tabular}
-    \caption{textotexto}
-    \label{tab:homog_full_chi2}
-\end{table}
-
-        \subsubsection{Partial window}
+        \subsubsection{Windows}
 
 \begin{figure}[H]
     \centering
     \includegraphics[width=0.75\textwidth]{homog_field_inference_windows_w64_recovery.png}
-    \caption{textotexto}
-    \label{fig:homog_windows_recovery}
+    \caption{textotexto}\label{fig:homog_windows_recovery}
 \end{figure}
 
 \begin{table}[H]
     \centering
-    \begin{tabular}{lcc}
+    \begin{tabular}{ccccc}
         \toprule
-                          & $a$ & $D_v$ \\
+        $w$ & NRMSE $a$ & NRMSE $D_v$ & $\chi^2$ $a$ & $\chi^2$ $D_v$ \\
         \midrule
-        Reduced $\chi^2$  & -- & -- \\
+        2  & 0.258 & 0.711 & 1.975 & 1.311 \\
+        4  & 0.082 & 0.336 & 2.298 & 1.558 \\
+        8  & 0.046 & 0.180 & 3.051 & 1.712 \\
+        16 & 0.035 & 0.123 & 1.579 & 1.358 \\
+        32 & 0.029 & 0.112 & 1.131 & 1.201 \\
+        64 & 0.025 & 0.074 & 0.872 & 1.121 \\
+        \midrule
+        128 (full pattern) & 0.060 & 0.082 & 0.262 & 0.599 \\
         \bottomrule
     \end{tabular}
-    \caption{textotexto}
-    \label{tab:homog_windows_chi2}
+    \caption{textotexto}\label{tab:homog_windows_sweep}
 \end{table}
 
-        \subsubsection{Pattern existence}
+    \subsection{Inhomogeneous fields}
+        \subsubsection{Smooth}
 
-\begin{figure}[H]
-    \centering
-    \includegraphics[width=0.75\textwidth]{homog_field_inference_z_score_contraction.png}
-    \caption{textotexto}
-    \label{fig:homog_full_zscore_contraction}
-\end{figure}
-
-        \subsubsection{Recovering stability condition}
-
-    \subsection{Inhomogeneous parameter estimation}
-        \subsubsection{Smooth fields}
-
-        \subsubsection{Box reconstruction}
+        \subsubsection{Quadtree}
 
 \begin{figure}[H]
     \centering
     \includegraphics[width=0.49\textwidth, page=1, trim=70 45 65 10, clip]{cells_inference_w16_reconstruction.pdf}
     \hfill
     \includegraphics[width=0.49\textwidth, page=2, trim=70 45 65 10, clip]{cells_inference_w16_reconstruction.pdf}
-    \caption{textotexto}
-    \label{fig:boxes_reconstruction}
+    \caption{textotexto}\label{fig:boxes_reconstruction}
 \end{figure}
 
 \begin{figure}[H]
     \centering
     \includegraphics[width=0.75\textwidth]{cells_inference_w16_recovery.png}
-    \caption{textotexto}
-    \label{fig:boxes_recovery}
+    \caption{textotexto}\label{fig:boxes_recovery}
 \end{figure}
 
 \begin{table}[H]
     \centering
-    \begin{tabular}{lcc}
-        \toprule
-                          & $a$ & $D_v$ \\
-        \midrule
-        Reduced $\chi^2$  & 1.157 & 1.287 \\
-        \bottomrule
-    \end{tabular}
-    \caption{textotexto}
-    \label{tab:boxes_chi2}
-\end{table}
-
-\begin{table}[H]
-    \centering
-    \begin{tabular}{lcc}
-        \toprule
-                              & $a$        & $D_v$      \\
-        \midrule
-        NRMSE                 & 0.024      & 0.071      \\
-        Calibration error     & 0.020      & 0.039      \\
-        Posterior contraction & 0.9994     & 0.9951     \\
-        \bottomrule
-    \end{tabular}
-    \hspace{1.5cm}
     \begin{tabular}{cc}
         \toprule
         Credible level & ARI (validation) \\
@@ -232,8 +265,28 @@ The credible level is tuned on validation by maximizing the adjusted Rand index 
         \multicolumn{2}{c}{Test ARI (level 0.995): 0.987} \\
         \bottomrule
     \end{tabular}
-    \caption{textotexto}
-    \label{tab:boxes_output}
+    \caption{textotexto}\label{tab:boxes_output}
+\end{table}
+
+    \subsection{Stability condition recovery}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.49\textwidth]{existance_homog_field_inference_phase_simulations.png}
+    \hfill
+    \includegraphics[width=0.49\textwidth]{existance_homog_field_inference_phase_network.png}
+    \caption{textotexto}\label{fig:existence_phase_diagrams}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lc}
+        \toprule
+        Classification accuracy (validation)  & 0.990 \\
+        Classification accuracy (test)        & 0.990 \\
+        \bottomrule
+    \end{tabular}
+    \caption{textotexto}\label{tab:existence_output}
 \end{table}
 
 \section{Discussion}
