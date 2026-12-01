@@ -75,7 +75,11 @@ adapter = (
 # Networks
 # ---------------------
 
-convolutional_network = bf.networks.summary.ConvolutionalNetwork()
+convolutional_network = bf.networks.summary.ConvolutionalNetwork(
+    summary_dim=256,
+    widths=(32, 64, 64, 64),
+    pool_head="flatten"          # keeps where each feature is: needed for x0, y0, widths and angles
+)
 flow_matching = bf.networks.FlowMatching()
 
 
@@ -86,7 +90,10 @@ flow_matching = bf.networks.FlowMatching()
 workflow = bf.BasicWorkflow(
     adapter=adapter,
     summary_network=convolutional_network,
-    inference_network=flow_matching
+    inference_network=flow_matching,
+    checkpoint_filepath='.',
+    checkpoint_name='inhomog_field_inference_model',
+    save_best_only=True,         # keeps the epoch with the lowest validation loss
 )
 
 
@@ -139,7 +146,11 @@ if MODEL_NAME == 'None':
 # ---------------------
 
 if MODEL_NAME == 'None':
-    workflow.estimator.save('inhomog_field_inference_model.keras')
+    # The checkpoint holds the epoch with the lowest validation loss, not the last one
+    val_loss = history.history['val_loss']
+    best = int(np.argmin(val_loss))
+    print(f'Best epoch: {best + 1} of {NUM_EPOCHS} (val_loss = {val_loss[best]:.4g}, last = {val_loss[-1]:.4g})', flush=True)
+    workflow.load_estimator()
 else:
     workflow.load_estimator(MODEL_NAME + '.keras')
 
@@ -155,7 +166,7 @@ for name, fig in figures.items():
     fig.savefig(f'inhomog_field_inference_{name}.png', dpi=150)
 
 metrics = workflow.compute_default_diagnostics(test_data=test_data, num_samples=1000)
-print(metrics)
+print(metrics.to_string())
 
 #chi2
 samples = workflow.sample(conditions={'u_end': test_data['u_end']}, num_samples=1000)
