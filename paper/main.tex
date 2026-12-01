@@ -202,7 +202,9 @@ which is 1 for identical partitions and close to 0 for random ones.
 
     \vspace{2pt}
     {\footnotesize $^\dagger$ Computed on $\log \sigma_u(T)$.}
-    \caption{textotexto}\label{tab:summary}
+    \caption{textotexto The full-pattern results are worse than those of the $w = 64$ windows because
+    the full-pattern network is trained on fewer samples (1000 patterns versus 4000 windows) and thus performs fewer
+    optimization steps. This yields a lower accuracy (higher NRMSE) and underconfident posteriors (reduced $\chi^2$ well below 1).}\label{tab:summary}
 \end{table}
 
     \subsection{Homogeneous fields}
@@ -258,7 +260,9 @@ which is 1 for identical partitions and close to 0 for random ones.
         128 (full pattern) & 0.060 & 0.082 & 0.262 & 0.599 \\
         \bottomrule
     \end{tabular}
-    \caption{textotexto}\label{tab:homog_windows_sweep}
+    \caption{The full-pattern results are worse than those of the larger windows because the full-pattern network is
+    trained on fewer samples (1000 patterns, while each simulation yields $(128/w)^2$ windows) and thus performs fewer
+    optimization steps. This yields a lower accuracy (higher NRMSE) and underconfident posteriors (reduced $\chi^2$ well below 1).}\label{tab:homog_windows_sweep}
 \end{table}
 
     \subsection{Inhomogeneous fields}
