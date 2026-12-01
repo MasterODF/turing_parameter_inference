@@ -1,0 +1,9 @@
+length=128
+dv=20
+delta=0.2
+width=0.05
+f_case=1
+t_max=2000.0
+num_simuls=1000
+npz_save_name=complex_existance_homog_field_simulations_case1_train
+global_seed=161803

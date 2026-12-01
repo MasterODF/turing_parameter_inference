@@ -1,0 +1,9 @@
+npz_training_name=complex_existance_homog_field_simulations_case1_train
+npz_validation_name=complex_existance_homog_field_simulations_case1_validation
+npz_test_name=complex_existance_homog_field_simulations_case1_test
+num_epochs=1000
+global_seed=31415
+saved_model_name=None
+sigma_pattern=1e-3
+sigma_homog=1e-10
+f_case=1
