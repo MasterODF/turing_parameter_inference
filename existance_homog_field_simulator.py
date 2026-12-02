@@ -76,10 +76,10 @@ def run_simulations(length, array_a, array_dv, max_time, seeds):
 # ------------------------------
 p = read_parameters()
 LENGTH        = int(p['length'])
-A_MIN         = float(p['a_min'])     # 0.1
-A_MAX         = float(p['a_max'])     # 1.0
-DV_MIN        = float(p['dv_min'])    # 10
-DV_MAX        = float(p['dv_max'])    # 70
+A_MIN         = float(p['a_min'])
+A_MAX         = float(p['a_max'])
+DV_MIN        = float(p['dv_min'])
+DV_MAX        = float(p['dv_max'])
 T_MAX         = float(p['t_max'])
 NUM_SIMULS    = int(p['num_simuls'])
 NPZ_SAVE_NAME = p['npz_save_name']
