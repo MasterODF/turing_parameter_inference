@@ -141,7 +141,7 @@ The credible level is tuned on validation by maximizing the adjusted Rand index 
 \subsection{Stability condition recovery}
 The prior we have repeatedly used was sampling $a$ and $D_v$ respecting equation~\eqref{eq:turing},
 which usually is easy to obtain. However, uniformly sampling $a \in [0.1, 1.0]$ and
-$D_v \in [10.0, 70.0]$ and classifying the final state as having or not a pattern can be used
+$D_v \in [0, 70.0]$ and classifying the final state as having or not a pattern can be used
 to quantitatively recover the stability condition.
 
 Workflow: sample $(a, D_v)$, simulate, and calculate the standard deviation of the $u$ field at
@@ -196,7 +196,7 @@ which is 1 for identical partitions and close to 0 for random ones.
         Quadtree, $16 \times 16$ blocks & $a$   & 0.024 & 1.158 \\
                                       & $D_v$ & 0.071 & 1.289 \\
         \midrule
-        Stability condition           & $\sigma_u(T)$ & 0.027 & 0.151$^\dagger$ \\
+        Stability condition           & $\sigma_u(T)$ & 0.038 & 0.788$^\dagger$ \\
         \bottomrule
     \end{tabular}
 

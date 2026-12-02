@@ -60,7 +60,7 @@ SIGMA_HOMOG    = float(p['sigma_homog'])     # sigma_u(T) below this: homogeneou
 rng = np.random.default_rng(GLOBAL_SEED)
 
 A_MIN, A_MAX = 0.1, 1.0
-DV_MIN, DV_MAX = 10.0, 70.0
+DV_MIN, DV_MAX = 0.0, 70.0
 NUM_GRID = 10_000
 NAMES  = ['homogeneous', 'not converged', 'pattern']
 COLORS = ['tab:red', 'tab:orange', 'tab:green']
