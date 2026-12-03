@@ -9,6 +9,7 @@ import numpy as np
 import matplotlib
 matplotlib.use("Agg")   # no display in slurm
 import matplotlib.pyplot as plt
+plt.rcParams['pdf.fonttype'] = 42      # text stays editable in the PDF
 
 
 
@@ -36,11 +37,11 @@ def plot_phase_diagram(a, dv, classes, title, fname):
     ax.plot(a_curve, (3 + 2*np.sqrt(2)) / a_curve, color='k', lw=2, label=r'$D_v = (3+2\sqrt{2})/a$')
     ax.set_xlim(A_MIN, A_MAX)
     ax.set_ylim(DV_MIN, DV_MAX)
-    ax.set_xlabel(r'$a$')
-    ax.set_ylabel(r'$D_v$')
+    ax.set_xlabel(r'$a$', fontsize=20)
+    ax.set_ylabel(r'$D_v$', fontsize=20)
     ax.set_title(title)
-    ax.legend(fontsize=8, loc='upper right')
-    fig.savefig(fname)
+    ax.tick_params(labelsize=14)
+    fig.savefig(fname, bbox_inches='tight')
     plt.close(fig)
 
 
@@ -63,7 +64,7 @@ A_MIN, A_MAX = 0.1, 1.0
 DV_MIN, DV_MAX = 0.0, 70.0
 NUM_GRID = 10_000
 NAMES  = ['homogeneous', 'not converged', 'pattern']
-COLORS = ['tab:red', 'tab:orange', 'tab:green']
+COLORS = ['#CC3311', '#BBBBBB', '#0077BB']   # no pattern (vermilion), not converged (grey), pattern (blue)
 
 
 
@@ -131,7 +132,7 @@ sigma_T_all = np.concatenate([d['sigma_T'][:, 0] for d in (train_data, valid_dat
 classes_all = classify(sigma_T_all)
 print('Simulated final states: ' + ', '.join(f'{NAMES[k]} = {np.sum(classes_all == k)}' for k in range(3)))
 plot_phase_diagram(a_all, dv_all, classes_all, f'Simulations ({len(a_all)})',
-                   'existance_homog_field_inference_phase_simulations.png')
+                   'existance_homog_field_inference_phase_simulations.pdf')
 
 
 
@@ -170,7 +171,7 @@ samples = workflow.sample(conditions={'a': test_data['a'], 'dv': test_data['dv']
 
 figures = workflow.plot_default_diagnostics(test_data=test_data, samples=samples)
 for name, fig in figures.items():
-    fig.savefig(f'existance_homog_field_inference_{name}.png', dpi=150)
+    fig.savefig(f'existance_homog_field_inference_{name}.pdf', dpi=150)
 
 metrics = workflow.compute_default_diagnostics(test_data=test_data, samples=samples)
 print(metrics)
@@ -190,7 +191,7 @@ ax.set_xscale('log')
 ax.set_yscale('log')
 ax.set_xlabel(r'true $\sigma_u(T)$')
 ax.set_ylabel(r'posterior median $\sigma_u(T)$')
-fig.savefig('existance_homog_field_inference_recovery_log.png')
+fig.savefig('existance_homog_field_inference_recovery_log.pdf')
 plt.close(fig)
 
 
@@ -226,4 +227,19 @@ post_grid = np.asarray(samples_grid['sigma_T']).reshape(NUM_GRID, -1)
 
 plot_phase_diagram(a_grid[:, 0], dv_grid[:, 0], predicted_class(post_grid),
                    f'Network prediction ({NUM_GRID} random pairs)',
-                   'existance_homog_field_inference_phase_network.png')
+                   'existance_homog_field_inference_phase_network.pdf')
+
+
+# ---------------------
+# Network vs linear stability theory on the same NUM_GRID pairs
+# ---------------------
+# Turing condition: a pattern forms if Dv > (3 + 2*sqrt(2)) / a
+grid_class = predicted_class(post_grid)
+theory_pattern = dv_grid[:, 0] > (3 + 2*np.sqrt(2)) / a_grid[:, 0]
+decided = grid_class != 1                      # pairs with a definite predicted final state
+accuracy_grid = np.mean((grid_class[decided] == 2) == theory_pattern[decided])
+print(f'[{NUM_GRID} pairs] accuracy vs Turing condition = {accuracy_grid:.3f} '
+      f'({np.sum(~decided)} pairs predicted as not converged, left out)')
+
+np.savetxt('existance_homog_field_inference_grid_pairs.csv', np.column_stack([a_grid[:, 0], dv_grid[:, 0]]),
+           delimiter=',', header='a,Dv', comments='')
