@@ -241,5 +241,5 @@ accuracy_grid = np.mean((grid_class[decided] == 2) == theory_pattern[decided])
 print(f'[{NUM_GRID} pairs] accuracy vs Turing condition = {accuracy_grid:.3f} '
       f'({np.sum(~decided)} pairs predicted as not converged, left out)')
 
-np.savetxt('existance_homog_field_inference_grid_pairs.csv', np.column_stack([a_grid[:, 0], dv_grid[:, 0]]),
+np.savetxt('existance_homog_field_inference_grid_pairs.csv', np.column_stack([a_grid[grid_class == 2, 0], dv_grid[grid_class == 2, 0]]),
            delimiter=',', header='a,Dv', comments='')
